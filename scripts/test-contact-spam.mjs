@@ -232,4 +232,38 @@ assert.equal(
   "mass-mail-mitteilen",
 );
 
+// Live 2026-12: Hanseatic / Mailbox / Brevo-Gastro
+assert.equal(
+  spam.contactSpamReason({
+    name: "Hanseatic BANK",
+    email: "leonshuane@gmx.de",
+    message: "Bitte kurz bestätigen.",
+  }),
+  "brand-hanseatic",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "HANSEATIC",
+    email: "kundenservice@hanseatic.de",
+    message: "Sicherheitsupdate noch nicht abgeschlossen — Ihr Konto wird bald eingeschränkt. Sicherheitscenter.",
+  }),
+  "sicherheitscenter-bank",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "zeus-service.de",
+    email: "moonrcjl@premium296.web-hosting.com",
+    message: "Ihr E-Mail-Konto Ihr Postfach doris.michalowski@zeus-service.de war länger inaktiv — eine kurze Anmeldung genügt.",
+  }),
+  "web-hosting-shared",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "GGM Gastro",
+    email: "bounces-qoitu-info=ggm-gasto.com@hw.d.sender-sib.com",
+    message: "Weihnachts-Aktion: bis zu 40 % auf ausgewählte Profi-Geräte der Großküchentechnik",
+  }),
+  "brevo-sib",
+);
+
 console.log("contact-spam checks ok");

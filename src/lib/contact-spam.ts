@@ -54,6 +54,18 @@ const HARD_PATTERNS: ReadonlyArray<{ id: string; re: RegExp }> = [
     re: /\bwir\s+freuen\s+uns,?\s+ihnen\s+mitteilen\s+zu\s+k[oö]nnen\b/i,
   },
   {
+    id: "mailbox-inactive",
+    re: /\b(?:e-?mail[\s-]?konto|postfach)\b[\s\S]{0,100}\b(?:länger\s+inaktiv|inaktiv|kurze\s+anmeldung\s+genügt)\b/i,
+  },
+  {
+    id: "sicherheitscenter-bank",
+    re: /\bsicherheitscenter\b[\s\S]{0,100}\b(?:kontopr[uü]fung|identit[aä]t|sicherheitsupdate)\b|\bsicherheitsupdate\s+noch\s+nicht\s+abgeschlossen\b/i,
+  },
+  {
+    id: "weihnachts-gastro-bulk",
+    re: /\bweihnachts[\s-]?aktion\b[\s\S]{0,120}\b(?:gro[sß]k[uü]che|profi[\s-]?ger[aä]te|gastro)\b/i,
+  },
+  {
     id: "banking-phishing",
     re: /\bonline[\s-]?banking\b[\s\S]{0,120}\b(?:aktualis|reaktiv|verifiz|freischalt|sicherheits(?:update|prüfung)|anti[\s-]?phishing)/i,
   },
@@ -113,7 +125,10 @@ const SUSPICIOUS_EMAIL_DOMAINS: ReadonlyArray<{ id: string; re: RegExp }> = [
   { id: "mailgun", re: /@(?:mailgun\.(?:org|com)|mg\.)/i },
   { id: "sendgrid", re: /@sendgrid\.(?:net|com)$/i },
   { id: "google-bounces", re: /@[\w.-]*bounces\.google\.com$/i },
-  { id: "noreply-bulk", re: /^(?:no-?reply|noreply|mailer-daemon|bounce|bounces-)@/i },
+  { id: "brevo-sib", re: /@(?:[\w.-]+\.)*(?:sender-sib|sendinblue)\.com$/i },
+  { id: "web-hosting-shared", re: /@[\w.-]*web-hosting\.com$/i },
+  // bounce-/bounces-…@… und klassische No-Reply-Absender
+  { id: "noreply-bulk", re: /^(?:no-?reply|noreply|mailer-daemon|bounces?([-+=].*)?)@/i },
 ];
 
 /** Nur diese TLDs dürfen durch (Hausmeister-Zielmarkt DE + gängige .com). */
@@ -220,6 +235,16 @@ const BRAND_IMPERSONATION: ReadonlyArray<{
     id: "brand-edeka",
     nameRe: /\bedeka\b/i,
     allowedDomains: /(?:^|\.)edeka\./i,
+  },
+  {
+    id: "brand-hanseatic",
+    nameRe: /\bhanseatic\b/i,
+    allowedDomains: /(?:^|\.)hanseaticbank\./i,
+  },
+  {
+    id: "brand-zeus-service",
+    nameRe: /\bzeus[\s-]?service(?:\.de)?\b/i,
+    allowedDomains: /(?:^|\.)zeus-service\.de$/i,
   },
 ];
 
