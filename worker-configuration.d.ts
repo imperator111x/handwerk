@@ -27,6 +27,8 @@ interface Env {
   ADMIN_PASSWORD_HASH?: string;
   SESSION_SECRET?: string;
   CONTACT_TO_EMAIL?: string;
+  /** Optional: Cloudflare/GitHub Deploy-Hook für Code-Updates aus dem Admin. */
+  DEPLOY_HOOK_URL?: string;
   RESEND_API_KEY?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_PAGE_SECRET?: string;
