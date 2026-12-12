@@ -13,7 +13,7 @@ import {
   type ContactStatus,
 } from "../../../lib/db";
 import { removeStoredFiles } from "../../../lib/mail-files";
-import { learnFromSpamRequest } from "../../../lib/spam-learn";
+import { learnFromSpamRequest, learnSpamSuggestion } from "../../../lib/spam-learn";
 
 export const prerender = false;
 
@@ -90,6 +90,22 @@ export async function POST(ctx: APIContext): Promise<Response> {
   const ids = parseIds(form);
 
   try {
+    if (action === "learn_suggestion") {
+      const kind = String(form.get("kind") ?? "");
+      const value = String(form.get("value") ?? "");
+      if (kind !== "email" && kind !== "domain") {
+        return new Response(
+          JSON.stringify({ ok: false, error: "Ungültiger Vorschlag." }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      }
+      await learnSpamSuggestion(db, { kind, value, note: "Lernvorschlag Quarantäne" });
+      if (kind === "email") {
+        await blockTargets(db, { email: value, note: `Spam-Vorschlag ${value}` });
+      }
+      return ctx.redirect(redirectTo, 303);
+    }
+
     if (action === "delete_all_spam") {
       const all = await listSpamRequestIds(db);
       await deleteSpamWithOrphans(db, all);

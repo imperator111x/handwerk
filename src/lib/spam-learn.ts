@@ -95,6 +95,74 @@ export async function learnFromSpamRequest(
   return saved;
 }
 
+export type SpamSuggestion = {
+  kind: "email" | "domain";
+  value: string;
+  count: number;
+};
+
+/** Häufige Absender/Domains in der Quarantäne, die noch nicht gelernt sind. */
+export async function suggestSpamSignals(db: D1Database, limit = 8): Promise<SpamSuggestion[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT lower(email) AS email, COUNT(*) AS count
+       FROM contact_requests
+       WHERE status = 'spam' AND email IS NOT NULL AND email != ''
+       GROUP BY lower(email)
+       ORDER BY count DESC
+       LIMIT 40`,
+    )
+    .all<{ email: string; count: number }>();
+
+  const suggestions: SpamSuggestion[] = [];
+  const seenDomain = new Set<string>();
+
+  for (const row of results ?? []) {
+    const email = (row.email ?? "").trim().toLowerCase();
+    if (!email.includes("@")) continue;
+    const domain = emailDomain(email);
+    const emailKnown = await db
+      .prepare(`SELECT 1 AS ok FROM spam_signals WHERE kind = 'email' AND value = ? LIMIT 1`)
+      .bind(email)
+      .first();
+    if (!emailKnown) {
+      suggestions.push({ kind: "email", value: email, count: Number(row.count ?? 0) });
+    }
+    if (domain && !FREE_WEBMAIL_DOMAINS.has(domain) && !seenDomain.has(domain)) {
+      seenDomain.add(domain);
+      const domainKnown = await db
+        .prepare(`SELECT 1 AS ok FROM spam_signals WHERE kind = 'domain' AND value = ? LIMIT 1`)
+        .bind(domain)
+        .first();
+      if (!domainKnown) {
+        suggestions.push({ kind: "domain", value: domain, count: Number(row.count ?? 0) });
+      }
+    }
+    if (suggestions.length >= limit) break;
+  }
+
+  return suggestions.slice(0, limit);
+}
+
+/** Speichert einen einzelnen Lernvorschlag (E-Mail oder Domain). */
+export async function learnSpamSuggestion(
+  db: D1Database,
+  input: { kind: "email" | "domain"; value: string; note?: string },
+): Promise<boolean> {
+  const value = input.value.trim().toLowerCase();
+  if (!value) return false;
+  if (input.kind === "domain" && FREE_WEBMAIL_DOMAINS.has(value)) return false;
+  if (input.kind === "email" && !value.includes("@")) return false;
+  await db
+    .prepare(
+      `INSERT INTO spam_signals (kind, value, note) VALUES (?, ?, ?)
+       ON CONFLICT(kind, value) DO NOTHING`,
+    )
+    .bind(input.kind, value, (input.note ?? "Lernvorschlag Quarantäne").slice(0, 160))
+    .run();
+  return true;
+}
+
 /** Treffer gegen gelernte Signale; liefert kind:value oder null. */
 export async function matchLearnedSpam(
   db: D1Database,

@@ -197,27 +197,31 @@ export async function recordBotGateEvent(
     .run();
 }
 
+export interface VisitRecentRow {
+  created_at: number;
+  path: string;
+  source: string;
+  country: string | null;
+  region: string | null;
+  city: string | null;
+  flags: string | null;
+  as_org: string | null;
+  device: string | null;
+}
+
 export interface VisitStats {
   today: number;
   week: number;
   month: number;
   suspicious: number;
+  suspiciousToday: number;
   pages: Array<{ path: string; count: number }>;
   sources: Array<{ source: string; count: number }>;
   locations: Array<{ label: string; count: number }>;
+  cities: Array<{ city: string; count: number }>;
   devices: Array<{ device: string; count: number }>;
   botGate: Array<{ variant: string; ok: number; fail: number; avgMs: number | null }>;
-  recent: Array<{
-    created_at: number;
-    path: string;
-    source: string;
-    country: string | null;
-    region: string | null;
-    city: string | null;
-    flags: string | null;
-    as_org: string | null;
-    device: string | null;
-  }>;
+  recent: VisitRecentRow[];
 }
 
 function berlinDayStart(): number {
@@ -240,9 +244,11 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
     weekRow,
     monthRow,
     suspiciousRow,
+    suspiciousTodayRow,
     pages,
     sources,
     locationRows,
+    cityRows,
     devices,
     recent,
     botGateRows,
@@ -256,6 +262,13 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
          WHERE created_at >= ? AND flags IS NOT NULL AND flags != ''`,
       )
       .bind(month)
+      .first<{ count: number }>(),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM page_views
+         WHERE created_at >= ? AND flags IS NOT NULL AND flags != ''`,
+      )
+      .bind(today)
       .first<{ count: number }>(),
     db
       .prepare(
@@ -288,6 +301,17 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
       .all<{ city: string | null; region: string | null; country: string | null; count: number }>(),
     db
       .prepare(
+        `SELECT city, COUNT(*) AS count
+         FROM page_views
+         WHERE created_at >= ? AND city IS NOT NULL AND city != ''
+         GROUP BY city
+         ORDER BY count DESC
+         LIMIT 8`,
+      )
+      .bind(month)
+      .all<{ city: string; count: number }>(),
+    db
+      .prepare(
         `SELECT COALESCE(device, 'Unbekanntes Gerät') AS device, COUNT(*) AS count
          FROM page_views
          WHERE created_at >= ?
@@ -302,19 +326,9 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
         `SELECT created_at, path, source, country, region, city, flags, as_org, device
          FROM page_views
          ORDER BY created_at DESC
-         LIMIT 12`,
+         LIMIT 40`,
       )
-      .all<{
-        created_at: number;
-        path: string;
-        source: string;
-        country: string | null;
-        region: string | null;
-        city: string | null;
-        flags: string | null;
-        as_org: string | null;
-        device: string | null;
-      }>(),
+      .all<VisitRecentRow>(),
     db
       .prepare(
         `SELECT variant,
@@ -343,9 +357,14 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
     week: Number(weekRow?.count ?? 0),
     month: Number(monthRow?.count ?? 0),
     suspicious: Number(suspiciousRow?.count ?? 0),
+    suspiciousToday: Number(suspiciousTodayRow?.count ?? 0),
     pages: pages.results ?? [],
     sources: sources.results ?? [],
     locations,
+    cities: (cityRows.results ?? []).map((row) => ({
+      city: row.city,
+      count: Number(row.count ?? 0),
+    })),
     devices: devices.results ?? [],
     botGate: (botGateRows.results ?? []).map((row) => ({
       variant: row.variant,

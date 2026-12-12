@@ -2,6 +2,7 @@ import { handle } from "@astrojs/cloudflare/handler";
 import { deleteExpiredFreeSlots } from "./lib/appointments";
 import PostalMime from "postal-mime";
 import { blockedKinds, normalizeBlockEmail } from "./lib/blocks";
+import { sendMorningDigestIfDue } from "./lib/admin-digest";
 import { purgeExpiredSpamQuarantine } from "./lib/db";
 import { ingestInboundEmail, type IngestResult } from "./lib/inbound-mail";
 import { scanStoredFiles, storeInboundFiles, type RawAttachment } from "./lib/mail-files";
@@ -106,6 +107,11 @@ export default {
           .catch((err) => {
             console.error("spam_quarantine_purge_failed", err);
           }),
+      );
+      ctx.waitUntil(
+        sendMorningDigestIfDue(env).catch((err) => {
+          console.error("admin_digest_failed", err);
+        }),
       );
     }
     if (env.GOOGLE_PLACES_API_KEY && env.GOOGLE_PLACE_ID) {
