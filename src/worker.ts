@@ -21,6 +21,25 @@ interface InboundMessage {
 
 const MAX_INBOUND_BYTES = 20_000_000;
 
+/** Astro kann request.cf verlieren; Geo als eigene Header durchreichen (Client-Werte verwerfen). */
+function requestWithVisitGeo(request: Request): Request {
+  const cf = (request as Request & { cf?: { city?: string; region?: string; country?: string } }).cf;
+  if (!cf) return request;
+  const headers = new Headers(request.headers);
+  headers.delete("x-zeus-city");
+  headers.delete("x-zeus-region");
+  headers.delete("x-zeus-country");
+  const city = (cf.city ?? "").trim().slice(0, 80);
+  const region = (cf.region ?? "").trim().slice(0, 80);
+  const country = (cf.country ?? "").trim().toUpperCase().slice(0, 2);
+  if (city) headers.set("x-zeus-city", city);
+  if (region) headers.set("x-zeus-region", region);
+  if (/^[A-Z]{2}$/.test(country) && country !== "XX" && country !== "T1") {
+    headers.set("x-zeus-country", country);
+  }
+  return new Request(request, { headers });
+}
+
 function mailboxAddress(address: { address?: string; group?: Array<{ address?: string }> }): string[] {
   if (address.address) return [address.address];
   return (address.group ?? []).flatMap((member) => (member.address ? [member.address] : []));
@@ -50,7 +69,10 @@ export default {
       headers.set("cache-control", "no-cache");
       return new Response(asset.body, { status: asset.status, headers });
     }
-    const response = await handle(request, env, ctx);
+    // Nur für die Besuch-API: Stadt/Bundesland aus request.cf als Header,
+    // falls Astro das cf-Objekt am Request nicht durchreicht.
+    const inbound = url.pathname === "/api/besuch" ? requestWithVisitGeo(request) : request;
+    const response = await handle(inbound, env, ctx);
     return response ?? new Response(null, { status: 500 });
   },
   async email(message: InboundMessage, env: Env, ctx: ExecutionContext) {
