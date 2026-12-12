@@ -266,4 +266,62 @@ assert.equal(
   "brevo-sib",
 );
 
+// Live 2026-12-12: TARGO/Doctolib/UN/IONOS/Autoankauf/Newsletter
+assert.equal(
+  spam.contactSpamReason({
+    name: "TARGOBANK",
+    email: "targo@999fck.com",
+    message: "WICHTIGE MITTEILUNG: BESTÄTIGEN SIE IHRE EASYTAN-DATEN",
+  }),
+  "known-bad-host",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "Doctolib_Vorteile",
+    email: "doctolib@evil.com",
+    message: "Ihr Erste-Hilfe-Set von Doctolib ist für Sie reserviert!",
+  }),
+  "doctolib-phishing",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "РауРаІ",
+    email: "contactus14348@safe.com",
+    message: "РауРаІ – Sicherheitsmitteilung Bitte Konto verifizieren.",
+  }),
+  "paypal-phishing",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "UNATED NATIONS",
+    email: "service@ok.com",
+    message: "Wir wurden von der Entschädigungskommission der Vereinten Nationen (UNCC) autorisiert.",
+  }),
+  "un-compensation",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "lars.nadermann",
+    email: "lars.nadermann@zeus-service.de",
+    message: "IONOS. Empfang eingeschränkt. Ihr E-Mail-Empfang ist eingeschränkt.",
+  }),
+  "own-domain-sender",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "KI Autoexport",
+    email: "ankauf@auto.de",
+    message: "wir kaufen kurzfristig Pkw, Transporter und Lkw aller Art",
+  }),
+  "autoankauf-bulk",
+);
+assert.equal(
+  spam.contactSpamReason({
+    name: "MITSUBISHI MOTORS News",
+    email: "msprvs1=20805x55ccuzv=bounces-21884-2@bounce.mail.mehrwertnews.de",
+    message: "Probleme mit der Darstellung? Klicken Sie hier",
+  }),
+  "newsletter-bounce-mail",
+);
+
 console.log("contact-spam checks ok");

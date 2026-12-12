@@ -35,7 +35,8 @@ const HARD_PATTERNS: ReadonlyArray<{ id: string; re: RegExp }> = [
     re: /\bamazon\s+prime\b|\bprime\s*video\b|\bprime[\s-]?vorteile\b|\bprime[\s-]?mitglied(?:schaft)?\b/i,
   },
   { id: "netflix-phishing", re: /\bnetflix\b[\s\S]{0,80}\b(?:abo|mitglied|kündig|zahlung|konto|verifiz)/i },
-  { id: "paypal-phishing", re: /\bpaypal\b[\s\S]{0,80}\b(?:verifiz|bestätig|gesperrt|konto|zahlung|sicherheit)/i },
+  // inkl. Lookalike „paypai/РауРаІ“ nach Homoglyph-Fold
+  { id: "paypal-phishing", re: /\bpaypa[il]\b[\s\S]{0,80}\b(?:verifiz|bestätig|gesperrt|konto|zahlung|sicherheit)/i },
   { id: "apple-id-phishing", re: /\bapple[\s-]?id\b[\s\S]{0,80}\b(?:gesperrt|verifiz|sicherheit|konto)/i },
   { id: "dhl-paket-phishing", re: /\b(?:dhl|hermes|dpd|ups)\b[\s\S]{0,60}\b(?:zoll|nachgebühr|paket.*nicht|zustell)/i },
   { id: "hermes-sendung", re: /\bhermes\s*sendungsinformation\b|\bsendungsinformation\b[\s\S]{0,40}\bhermes\b/i },
@@ -64,6 +65,26 @@ const HARD_PATTERNS: ReadonlyArray<{ id: string; re: RegExp }> = [
   {
     id: "weihnachts-gastro-bulk",
     re: /\bweihnachts[\s-]?aktion\b[\s\S]{0,120}\b(?:gro[sß]k[uü]che|profi[\s-]?ger[aä]te|gastro)\b/i,
+  },
+  {
+    id: "targobank-easytan",
+    re: /\btargobank\b|\beasytan[\s-]?daten\b|\bbest[aä]tigen\s+sie\s+ihre\s+easytan\b/i,
+  },
+  {
+    id: "doctolib-phishing",
+    re: /\bdoctolib\b[\s\S]{0,80}\b(?:erste[\s-]?hilfe|vorteile|reserviert)\b/i,
+  },
+  {
+    id: "un-compensation",
+    re: /\bunated\s+nations\b|\bunited\s+nations\b[\s\S]{0,80}\bentsch[aä]digung|\bentsch[aä]digungskommission\b|\buncc\b/i,
+  },
+  {
+    id: "autoankauf-bulk",
+    re: /\b(?:auto(?:export|ankauf)|fahrzeugankauf)\b|\bkaufen\s+kurzfristig\b[\s\S]{0,80}\b(?:pkw|transporter|lkw)\b|\bpkw,?\s*transporter\s+und\s+lkw\b/i,
+  },
+  {
+    id: "ionos-mailbox",
+    re: /\bionos\b[\s\S]{0,120}\b(?:empfang\s+eingeschr[aä]nkt|postfach\s+ist\s+offen|nicht\s+verwendet)\b|\bempfang\s+eingeschr[aä]nkt\b[\s\S]{0,80}\bionos\b/i,
   },
   {
     id: "banking-phishing",
@@ -127,8 +148,20 @@ const SUSPICIOUS_EMAIL_DOMAINS: ReadonlyArray<{ id: string; re: RegExp }> = [
   { id: "google-bounces", re: /@[\w.-]*bounces\.google\.com$/i },
   { id: "brevo-sib", re: /@(?:[\w.-]+\.)*(?:sender-sib|sendinblue)\.com$/i },
   { id: "web-hosting-shared", re: /@[\w.-]*web-hosting\.com$/i },
-  // bounce-/bounces-…@… und klassische No-Reply-Absender
-  { id: "noreply-bulk", re: /^(?:no-?reply|noreply|mailer-daemon|bounces?([-+=].*)?)@/i },
+  { id: "newsletter-bounce-mail", re: /@bounce\.mail\./i },
+  { id: "mehrwertnews", re: /@(?:[\w.-]+\.)*mehrwertnews\.de$/i },
+  // bekannte Phishing-/Bulk-Hosts aus Live-Spam
+  {
+    id: "known-bad-host",
+    re: /@(?:[\w.-]+\.)*(?:999fck|themumbaimansion|yiyunkongsoft|vdartacademy|365wallst)\.com$/i,
+  },
+  // bounce-/bounces-…@…, ESP-Prefix msprvs1=… und klassische No-Reply-Absender
+  {
+    id: "noreply-bulk",
+    re: /^(?:no-?reply|noreply|mailer-daemon|bounces?([-+=].*)?|msprvs\d*=.*)@/i,
+  },
+  // Anfragen von der eigenen Domain sind praktisch immer Spoofing/Phishing
+  { id: "own-domain-sender", re: /@(?:[\w.-]+\.)*zeus-service\.de$/i },
 ];
 
 /** Nur diese TLDs dürfen durch (Hausmeister-Zielmarkt DE + gängige .com). */
@@ -163,7 +196,7 @@ const BRAND_IMPERSONATION: ReadonlyArray<{
   },
   {
     id: "brand-paypal",
-    nameRe: /\bpaypal\b/i,
+    nameRe: /\bpaypa[il]\b/i,
     allowedDomains: /(?:^|\.)paypal\./i,
   },
   {
@@ -242,14 +275,54 @@ const BRAND_IMPERSONATION: ReadonlyArray<{
     allowedDomains: /(?:^|\.)hanseaticbank\./i,
   },
   {
+    id: "brand-targobank",
+    nameRe: /\btargobank\b/i,
+    allowedDomains: /(?:^|\.)targobank\./i,
+  },
+  {
+    id: "brand-doctolib",
+    nameRe: /\bdoctolib\b/i,
+    allowedDomains: /(?:^|\.)doctolib\./i,
+  },
+  {
+    id: "brand-mitsubishi",
+    nameRe: /\bmitsubishi\b/i,
+    allowedDomains: /(?:^|\.)mitsubishi\./i,
+  },
+  {
     id: "brand-zeus-service",
     nameRe: /\bzeus[\s-]?service(?:\.de)?\b/i,
     allowedDomains: /(?:^|\.)zeus-service\.de$/i,
   },
 ];
 
+/** Häufige kyrillische Lookalikes → Latin, damit Marken-Checks greifen (z. B. „РауРаІ“). */
+const HOMOGLYPHS: Readonly<Record<string, string>> = {
+  а: "a",
+  е: "e",
+  о: "o",
+  р: "p",
+  с: "c",
+  у: "y",
+  х: "x",
+  і: "i",
+  ѕ: "s",
+  А: "a",
+  Е: "e",
+  О: "o",
+  Р: "p",
+  С: "c",
+  У: "y",
+  Х: "x",
+  І: "i",
+};
+
+function foldHomoglyphs(text: string): string {
+  return text.replace(/[аеорсухіѕАЕОРСУХІ]/gu, (ch) => HOMOGLYPHS[ch] ?? ch);
+}
+
 function normalize(text: string): string {
-  return text
+  return foldHomoglyphs(text)
     .normalize("NFKC")
     .replace(/\u00a0/g, " ")
     .replace(/[^\S\n]+/g, " ")
