@@ -13,7 +13,7 @@ type CfGeo = {
   city?: string;
 };
 
-function clipGeo(value: string | undefined, max = 80): string | null {
+function clipGeo(value: string | null | undefined, max = 80): string | null {
   const text = (value ?? "").trim();
   if (!text) return null;
   return text.slice(0, max);
@@ -25,13 +25,17 @@ function visitGeoFrom(request: Request): {
   city: string | null;
 } {
   const cf = (request as Request & { cf?: CfGeo }).cf;
-  const headerCountry = request.headers.get("cf-ipcountry") ?? "";
-  const rawCountry = (cf?.country || headerCountry).toUpperCase();
+  const rawCountry = (
+    request.headers.get("x-zeus-country") ||
+    cf?.country ||
+    request.headers.get("cf-ipcountry") ||
+    ""
+  ).toUpperCase();
   const country = /^[A-Z]{2}$/.test(rawCountry) && rawCountry !== "XX" && rawCountry !== "T1" ? rawCountry : null;
   return {
     country,
-    region: clipGeo(cf?.region),
-    city: clipGeo(cf?.city),
+    region: clipGeo(request.headers.get("x-zeus-region") ?? cf?.region),
+    city: clipGeo(request.headers.get("x-zeus-city") ?? cf?.city),
   };
 }
 

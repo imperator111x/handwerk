@@ -125,7 +125,10 @@ export async function recordVisit(
     .prepare(
       `INSERT INTO page_views (created_at, path, source, country, region, city, device, visitor_key)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(visitor_key) DO NOTHING`,
+       ON CONFLICT(visitor_key) DO UPDATE SET
+         country = COALESCE(page_views.country, excluded.country),
+         region = COALESCE(page_views.region, excluded.region),
+         city = COALESCE(page_views.city, excluded.city)`,
     )
     .bind(
       Math.floor(Date.now() / 1000),
