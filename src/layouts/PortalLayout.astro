@@ -2,6 +2,9 @@
 import "../styles/global.css";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import Logo from "../components/Logo.astro";
+import MaintenancePage from "../components/MaintenancePage.astro";
+import { getDb } from "../lib/db";
+import { getMaintenance } from "../lib/maintenance";
 import type { PortalSessionData } from "../lib/portal-auth";
 
 interface Props {
@@ -10,6 +13,14 @@ interface Props {
 }
 
 const { title, session = null } = Astro.props;
+
+const db = getDb(Astro);
+const maintenance = db ? await getMaintenance(db) : { enabled: false, message: "" };
+if (maintenance.enabled) {
+  Astro.response.status = 503;
+  Astro.response.headers.set("Retry-After", "3600");
+  Astro.response.headers.set("Cache-Control", "no-store");
+}
 ---
 
 <!doctype html>
@@ -68,50 +79,58 @@ const { title, session = null } = Astro.props;
     </script>
   </head>
   <body class="min-h-dvh bg-ink-50 text-ink-900 antialiased dark:bg-ink-950 dark:text-ink-50">
-    <header class="border-b border-ink-200 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-ink-900/90">
-      <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <Logo height={32} class="shrink-0" />
-          <span class="truncate text-sm font-semibold text-ink-700 dark:text-ink-200">Kundenportal</span>
-        </div>
-        <div class="flex shrink-0 items-center gap-2">
-          <ThemeToggle />
-          {session && (
-            <form method="POST" action="/api/portal/logout">
-              <button type="submit" class="text-sm font-semibold text-ink-600 underline dark:text-ink-300">Abmelden</button>
-            </form>
-          )}
-        </div>
-        {session && (
-          <nav class="flex w-full gap-1 border-t border-ink-100 pt-3 dark:border-white/10" aria-label="Portal">
-            <a
-              href="/portal"
-              class:list={[
-                "rounded-full px-3 py-1.5 text-sm font-semibold",
-                Astro.url.pathname === "/portal" || Astro.url.pathname.startsWith("/portal/rechnungen")
-                  ? "bg-brand-600 text-white dark:bg-brand-500 dark:text-ink-950"
-                  : "text-ink-700 hover:bg-ink-100 dark:text-ink-200 dark:hover:bg-white/10",
-              ]}
-            >
-              Rechnungen
-            </a>
-            <a
-              href="/portal/auftrag"
-              class:list={[
-                "rounded-full px-3 py-1.5 text-sm font-semibold",
-                Astro.url.pathname.startsWith("/portal/auftrag")
-                  ? "bg-brand-600 text-white dark:bg-brand-500 dark:text-ink-950"
-                  : "text-ink-700 hover:bg-ink-100 dark:text-ink-200 dark:hover:bg-white/10",
-              ]}
-            >
-              Auftrag erstellen
-            </a>
-          </nav>
-        )}
-      </div>
-    </header>
-    <main class="mx-auto w-full max-w-3xl px-4 py-6">
-      <slot />
-    </main>
+    {
+      maintenance.enabled ? (
+        <MaintenancePage message={maintenance.message} />
+      ) : (
+        <>
+          <header class="border-b border-ink-200 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-ink-900/90">
+            <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <Logo height={32} class="shrink-0" />
+                <span class="truncate text-sm font-semibold text-ink-700 dark:text-ink-200">Kundenportal</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                <ThemeToggle />
+                {session && (
+                  <form method="POST" action="/api/portal/logout">
+                    <button type="submit" class="text-sm font-semibold text-ink-600 underline dark:text-ink-300">Abmelden</button>
+                  </form>
+                )}
+              </div>
+              {session && (
+                <nav class="flex w-full gap-1 border-t border-ink-100 pt-3 dark:border-white/10" aria-label="Portal">
+                  <a
+                    href="/portal"
+                    class:list={[
+                      "rounded-full px-3 py-1.5 text-sm font-semibold",
+                      Astro.url.pathname === "/portal" || Astro.url.pathname.startsWith("/portal/rechnungen")
+                        ? "bg-brand-600 text-white dark:bg-brand-500 dark:text-ink-950"
+                        : "text-ink-700 hover:bg-ink-100 dark:text-ink-200 dark:hover:bg-white/10",
+                    ]}
+                  >
+                    Rechnungen
+                  </a>
+                  <a
+                    href="/portal/auftrag"
+                    class:list={[
+                      "rounded-full px-3 py-1.5 text-sm font-semibold",
+                      Astro.url.pathname.startsWith("/portal/auftrag")
+                        ? "bg-brand-600 text-white dark:bg-brand-500 dark:text-ink-950"
+                        : "text-ink-700 hover:bg-ink-100 dark:text-ink-200 dark:hover:bg-white/10",
+                    ]}
+                  >
+                    Auftrag erstellen
+                  </a>
+                </nav>
+              )}
+            </div>
+          </header>
+          <main class="mx-auto w-full max-w-3xl px-4 py-6">
+            <slot />
+          </main>
+        </>
+      )
+    }
   </body>
 </html>

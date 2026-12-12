@@ -7,8 +7,14 @@ import CookieNotice from "../components/CookieNotice.astro";
 import PageGuard from "../components/PageGuard.astro";
 import BotGate from "../components/BotGate.astro";
 import CallButton from "../components/CallButton.astro";
+import MaintenancePage from "../components/MaintenancePage.astro";
 import { humanPassValid } from "../lib/human-pass";
 import { cfEnv } from "../lib/cf";
+import { getDb } from "../lib/db";
+import {
+  getMaintenance,
+  isMaintenanceBypassPath,
+} from "../lib/maintenance";
 import { isSearchCrawler } from "../lib/search-crawler";
 import { breadcrumbJsonLd, businessJsonLd, publicCanonical } from "../lib/seo";
 
@@ -42,8 +48,23 @@ const canonicalUrl = canonical ?? publicCanonical(Astro.url.pathname);
 const searchCrawler = isSearchCrawler(Astro.request);
 const humanAllowed = searchCrawler || (await humanPassValid(Astro.cookies.get("zs_human")?.value, cfEnv()));
 const ogImageUrl = new URL(ogImage, siteConfig.url).toString();
-const jsonLd = noindex ? null : businessJsonLd();
-const breadcrumbLd = !noindex && crumbs.length > 0 ? breadcrumbJsonLd(crumbs) : null;
+
+const db = getDb(Astro);
+const maintenance = db ? await getMaintenance(db) : { enabled: false, message: "" };
+const showMaintenance =
+  maintenance.enabled && !isMaintenanceBypassPath(Astro.url.pathname);
+if (showMaintenance) {
+  Astro.response.status = 503;
+  Astro.response.headers.set("Retry-After", "3600");
+  Astro.response.headers.set("Cache-Control", "no-store");
+}
+
+const effectiveNoindex = noindex || showMaintenance;
+const jsonLd = effectiveNoindex || showMaintenance ? null : businessJsonLd();
+const breadcrumbLd =
+  !effectiveNoindex && !showMaintenance && crumbs.length > 0
+    ? breadcrumbJsonLd(crumbs)
+    : null;
 ---
 
 <!doctype html>
@@ -115,7 +136,7 @@ const breadcrumbLd = !noindex && crumbs.length > 0 ? breadcrumbJsonLd(crumbs) : 
 
     <meta
       name="robots"
-      content={noindex ? "noindex,nofollow" : "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"}
+      content={effectiveNoindex ? "noindex,nofollow" : "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"}
     />
 
     <meta property="og:type" content="website" />
@@ -170,7 +191,9 @@ const breadcrumbLd = !noindex && crumbs.length > 0 ? breadcrumbJsonLd(crumbs) : 
   </head>
   <body class="min-h-screen flex flex-col">
     {
-      humanAllowed ? (
+      showMaintenance ? (
+        <MaintenancePage message={maintenance.message} />
+      ) : humanAllowed ? (
         <>
           {showHeader && <Header />}
           <main class:list={["flex-1", showHeader && "max-sm:pb-36"]}>

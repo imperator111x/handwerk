@@ -7,6 +7,11 @@ import { purgeExpiredSpamQuarantine } from "./lib/db";
 import { ingestInboundEmail, type IngestResult } from "./lib/inbound-mail";
 import { scanStoredFiles, storeInboundFiles, type RawAttachment } from "./lib/mail-files";
 import { isExternalMailboxAddress } from "./lib/mailbox";
+import {
+  getMaintenance,
+  isMaintenanceBypassPath,
+  maintenanceJsonResponse,
+} from "./lib/maintenance";
 import { mailNotice, replyNotice, requestNotice } from "./lib/notice-copy";
 import { loadGooglePlaceReviews } from "./lib/google-reviews";
 import { notifyStaff } from "./lib/notify";
@@ -81,11 +86,34 @@ export default {
       headers.set("cache-control", "no-cache");
       return new Response(asset.body, { status: asset.status, headers });
     }
+    const maintenance =
+      env.DB && !isMaintenanceBypassPath(url.pathname)
+        ? await getMaintenance(env.DB)
+        : { enabled: false, message: "" };
+
+    // Öffentliche APIs im Wartungsmodus sperren; Admin/Login/Stripe bleiben offen.
+    if (maintenance.enabled && url.pathname.startsWith("/api/")) {
+      return maintenanceJsonResponse(maintenance.message);
+    }
+
     // Nur für die Besuch-API: Stadt/Bundesland aus request.cf als Header,
     // falls Astro das cf-Objekt am Request nicht durchreicht.
     const inbound = url.pathname === "/api/besuch" ? requestWithVisitGeo(request) : request;
     const response = await handle(inbound, env, ctx);
-    return response ?? new Response(null, { status: 500 });
+    if (!response) return new Response(null, { status: 500 });
+
+    // Astro setzt den Status nicht zuverlässig → 503 erzwingen, Inhalt bleibt.
+    if (maintenance.enabled && response.status < 400) {
+      const headers = new Headers(response.headers);
+      headers.set("Retry-After", "3600");
+      headers.set("Cache-Control", "no-store");
+      return new Response(response.body, {
+        status: 503,
+        statusText: "Service Unavailable",
+        headers,
+      });
+    }
+    return response;
   },
   async email(message: InboundMessage, env: Env, ctx: ExecutionContext) {
     await receiveEmail(message, env, ctx);
