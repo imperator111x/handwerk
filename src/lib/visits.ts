@@ -6,6 +6,11 @@ const OWN_HOSTS = new Set([
   "zeus-service-web.imperator111x.workers.dev",
 ]);
 
+const countryNames =
+  typeof Intl !== "undefined" && "DisplayNames" in Intl
+    ? new Intl.DisplayNames(["de"], { type: "region" })
+    : null;
+
 export function visitSource(referrer: string, utm: string): string {
   const campaign = utm.trim().slice(0, 40);
   if (/^[a-z0-9][a-z0-9._-]{0,39}$/i.test(campaign)) return campaign;
@@ -66,6 +71,29 @@ export function deviceLabel(userAgent: string): string {
   return browser ? `${device} · ${browser}` : device;
 }
 
+export function countryLabel(code: string | null | undefined): string | null {
+  if (!code || !/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
+  try {
+    return countryNames?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Stadt, Bundesland, Land – leere Teile weglassen. */
+export function visitOriginLabel(input: {
+  city?: string | null;
+  region?: string | null;
+  country?: string | null;
+}): string | null {
+  const parts = [
+    input.city?.trim() || null,
+    input.region?.trim() || null,
+    countryLabel(input.country ?? null),
+  ].filter(Boolean) as string[];
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
 function berlinDateString(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
@@ -83,12 +111,20 @@ export async function visitorKey(ip: string, device: string, pepper: string): Pr
 
 export async function recordVisit(
   db: D1Database,
-  input: { path: string; source: string; country: string | null; device: string; visitorKey: string },
+  input: {
+    path: string;
+    source: string;
+    country: string | null;
+    region: string | null;
+    city: string | null;
+    device: string;
+    visitorKey: string;
+  },
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO page_views (created_at, path, source, country, device, visitor_key)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO page_views (created_at, path, source, country, region, city, device, visitor_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(visitor_key) DO NOTHING`,
     )
     .bind(
@@ -96,6 +132,8 @@ export async function recordVisit(
       input.path,
       input.source,
       input.country,
+      input.region,
+      input.city,
       input.device,
       input.visitorKey,
     )
@@ -108,12 +146,15 @@ export interface VisitStats {
   month: number;
   pages: Array<{ path: string; count: number }>;
   sources: Array<{ source: string; count: number }>;
+  locations: Array<{ label: string; count: number }>;
   devices: Array<{ device: string; count: number }>;
   recent: Array<{
     created_at: number;
     path: string;
     source: string;
     country: string | null;
+    region: string | null;
+    city: string | null;
     device: string | null;
   }>;
 }
@@ -133,7 +174,7 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
   const today = berlinDayStart();
   const week = now - 7 * 24 * 3600;
   const month = now - 30 * 24 * 3600;
-  const [todayRow, weekRow, monthRow, pages, sources, devices, recent] = await Promise.all([
+  const [todayRow, weekRow, monthRow, pages, sources, locationRows, devices, recent] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS count FROM page_views WHERE created_at >= ?`).bind(today).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM page_views WHERE created_at >= ?`).bind(week).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM page_views WHERE created_at >= ?`).bind(month).first<{ count: number }>(),
@@ -156,6 +197,18 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
       .all<{ source: string; count: number }>(),
     db
       .prepare(
+        `SELECT city, region, country, COUNT(*) AS count
+         FROM page_views
+         WHERE created_at >= ?
+           AND (country IS NOT NULL OR region IS NOT NULL OR city IS NOT NULL)
+         GROUP BY city, region, country
+         ORDER BY count DESC
+         LIMIT 8`,
+      )
+      .bind(month)
+      .all<{ city: string | null; region: string | null; country: string | null; count: number }>(),
+    db
+      .prepare(
         `SELECT COALESCE(device, 'Unbekanntes Gerät') AS device, COUNT(*) AS count
          FROM page_views
          WHERE created_at >= ?
@@ -167,7 +220,7 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
       .all<{ device: string; count: number }>(),
     db
       .prepare(
-        `SELECT created_at, path, source, country, device
+        `SELECT created_at, path, source, country, region, city, device
          FROM page_views
          ORDER BY created_at DESC
          LIMIT 12`,
@@ -177,15 +230,26 @@ export async function visitOverview(db: D1Database): Promise<VisitStats> {
         path: string;
         source: string;
         country: string | null;
+        region: string | null;
+        city: string | null;
         device: string | null;
       }>(),
   ]);
+
+  const locations = (locationRows.results ?? [])
+    .map((row) => ({
+      label: visitOriginLabel(row) ?? "Unbekannt",
+      count: Number(row.count ?? 0),
+    }))
+    .filter((row) => row.label !== "Unbekannt" || row.count > 0);
+
   return {
     today: Number(todayRow?.count ?? 0),
     week: Number(weekRow?.count ?? 0),
     month: Number(monthRow?.count ?? 0),
     pages: pages.results ?? [],
     sources: sources.results ?? [],
+    locations,
     devices: devices.results ?? [],
     recent: recent.results ?? [],
   };

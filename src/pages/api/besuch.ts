@@ -7,9 +7,32 @@ import { deviceLabel, recordVisit, safeVisitPath, visitorKey, visitSource } from
 
 export const prerender = false;
 
-function countryFrom(request: Request): string | null {
-  const value = request.headers.get("cf-ipcountry") ?? "";
-  return /^[A-Z]{2}$/.test(value) && value !== "XX" ? value : null;
+type CfGeo = {
+  country?: string;
+  region?: string;
+  city?: string;
+};
+
+function clipGeo(value: string | undefined, max = 80): string | null {
+  const text = (value ?? "").trim();
+  if (!text) return null;
+  return text.slice(0, max);
+}
+
+function visitGeoFrom(request: Request): {
+  country: string | null;
+  region: string | null;
+  city: string | null;
+} {
+  const cf = (request as Request & { cf?: CfGeo }).cf;
+  const headerCountry = request.headers.get("cf-ipcountry") ?? "";
+  const rawCountry = (cf?.country || headerCountry).toUpperCase();
+  const country = /^[A-Z]{2}$/.test(rawCountry) && rawCountry !== "XX" && rawCountry !== "T1" ? rawCountry : null;
+  return {
+    country,
+    region: clipGeo(cf?.region),
+    city: clipGeo(cf?.city),
+  };
 }
 
 export async function POST(ctx: APIContext): Promise<Response> {
@@ -48,13 +71,16 @@ export async function POST(ctx: APIContext): Promise<Response> {
       try {
         const device = deviceLabel(ctx.request.headers.get("user-agent") ?? "");
         const pepper = env?.TURNSTILE_PAGE_SECRET || env?.SESSION_SECRET || "zeus-service-visits";
+        const geo = visitGeoFrom(ctx.request);
         await recordVisit(db, {
           path,
           source: visitSource(
             typeof body.referrer === "string" ? body.referrer : "",
             typeof body.utm === "string" ? body.utm : "",
           ),
-          country: countryFrom(ctx.request),
+          country: geo.country,
+          region: geo.region,
+          city: geo.city,
           device,
           visitorKey: await visitorKey(remoteIp, device, pepper),
         });
