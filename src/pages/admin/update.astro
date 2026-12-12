@@ -29,9 +29,19 @@ const builtLabel = (() => {
       <div>
         <h2 class="font-display text-2xl font-bold text-ink-900 dark:text-ink-50">Update</h2>
         <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
-          Wartungsschritte mit Live-Ausgabe wie in der CLI. Code-Deploys laufen weiter über
-          <code class="rounded bg-ink-100 px-1.5 py-0.5 text-xs dark:bg-white/10">npm run cf:deploy</code>
-          (oder einen optionalen Deploy-Hook).
+          Prüft Astro-Pakete gegen npm. Wenn etwas neuer ist, startet der Button den
+          GitHub-Workflow
+          <code class="rounded bg-ink-100 px-1.5 py-0.5 text-xs dark:bg-white/10">astro-update</code>
+          (npm install → build → cf deploy) und zeigt den Status live. Danach Wartung
+          (Spam-Purge usw.).
+        </p>
+        <p class="mt-2 max-w-2xl text-xs text-ink-500 dark:text-ink-400">
+          Voraussetzung: Workflow auf
+          <code class="rounded bg-ink-100 px-1 dark:bg-white/10">main</code>,
+          Worker-Secret
+          <code class="rounded bg-ink-100 px-1 dark:bg-white/10">GITHUB_TOKEN</code>,
+          GitHub-Secret
+          <code class="rounded bg-ink-100 px-1 dark:bg-white/10">CLOUDFLARE_API_TOKEN</code>.
         </p>
         <p class="mt-3 text-xs text-ink-500 dark:text-ink-400">
           Live-Build: {BUILD_INFO.gitBranch}@{BUILD_INFO.gitSha} · {builtLabel} (Europe/Berlin)

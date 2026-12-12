@@ -29,6 +29,10 @@ interface Env {
   CONTACT_TO_EMAIL?: string;
   /** Optional: Cloudflare/GitHub Deploy-Hook für Code-Updates aus dem Admin. */
   DEPLOY_HOOK_URL?: string;
+  /** GitHub PAT für Admin-Astro-Update (workflow_dispatch). */
+  GITHUB_TOKEN?: string;
+  /** owner/repo, Default imperator111x/handwerk */
+  GITHUB_REPO?: string;
   RESEND_API_KEY?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_PAGE_SECRET?: string;
