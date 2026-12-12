@@ -3,6 +3,10 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 import { requireSession } from "../../lib/auth";
 import { getDb, listUsers, type UserPublic } from "../../lib/db";
 import { getTaxNumber } from "../../lib/invoices";
+import {
+  DEFAULT_MAINTENANCE_MESSAGE,
+  getMaintenance,
+} from "../../lib/maintenance";
 import { stripeKeyMode, stripePaymentsReady } from "../../lib/stripe-pay";
 import { googleReviewsConfigured } from "../../lib/google-reviews";
 import { listPasskeys } from "../../lib/passkey";
@@ -18,6 +22,9 @@ const env = cfEnv();
 const db = getDb(Astro);
 const users: UserPublic[] = db ? await listUsers(db) : [];
 const taxNumber = db ? await getTaxNumber(db) : "";
+const maintenance = db
+  ? await getMaintenance(db)
+  : { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE };
 const isAdmin = session.role === "admin";
 const passkeys = db && session.userId ? await listPasskeys(db, session.userId) : [];
 
@@ -32,6 +39,7 @@ function formatPasskeyDate(unix: number): string {
 const pwFlag = Astro.url.searchParams.get("pw");
 const userFlag = Astro.url.searchParams.get("user");
 const steuerFlag = Astro.url.searchParams.get("steuer");
+const wartungFlag = Astro.url.searchParams.get("wartung");
 
 const pwFlags: Record<string, { kind: "ok" | "err"; text: string }> = {
   ok: { kind: "ok", text: "Passwort erfolgreich geändert." },
@@ -230,6 +238,63 @@ function stripeConnectionText(source: { STRIPE_SECRET_KEY?: string; STRIPE_WEBHO
       });
     }
   </script>
+  <section id="wartungsmodus" class="rounded-3xl border border-ink-200 bg-white p-8 space-y-4 dark:border-white/10 dark:bg-ink-900">
+    <h2 class="font-display text-2xl font-bold text-ink-900 dark:text-ink-50">Wartungsmodus</h2>
+    <p class="text-sm text-ink-600 dark:text-ink-300">
+      Wenn der Wartungsmodus aktiv ist, sehen Besucher statt der Website eine Hinweisseite.
+      Login und Admin bleiben erreichbar. Öffentliche Formulare und das Kundenportal sind gesperrt.
+    </p>
+    {wartungFlag === "saved" && (
+      <p class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-100">
+        Wartungsmodus gespeichert.
+      </p>
+    )}
+    {wartungFlag === "db" && (
+      <p class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-100">
+        Datenbank nicht verbunden – Wartungsmodus kann nicht gespeichert werden.
+      </p>
+    )}
+    {wartungFlag === "forbidden" && (
+      <p class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-100">
+        Nur Admins können den Wartungsmodus ändern.
+      </p>
+    )}
+    {wartungFlag === "error" && (
+      <p class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-100">
+        Speichern fehlgeschlagen. Bitte Migration 0036 prüfen und erneut versuchen.
+      </p>
+    )}
+    {isAdmin ? (
+      <form method="POST" action="/api/admin/wartung" class="space-y-4">
+        <label class="flex items-start gap-3 rounded-2xl border border-ink-200 bg-ink-50/70 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+          <input
+            class="mt-1 h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+            type="checkbox"
+            name="enabled"
+            value="1"
+            checked={maintenance.enabled}
+          />
+          <span>
+            <span class="block text-sm font-semibold text-ink-900 dark:text-ink-50">Wartungsmodus aktivieren</span>
+            <span class="mt-0.5 block text-xs text-ink-600 dark:text-ink-300">
+              Status: {maintenance.enabled ? "aktiv" : "aus"}
+            </span>
+          </span>
+        </label>
+        <div>
+          <label class="label" for="maintenance-message">Hinweistext</label>
+          <textarea class="input min-h-28" id="maintenance-message" name="message" maxlength="2000" rows="4" placeholder={DEFAULT_MAINTENANCE_MESSAGE}>{maintenance.message}</textarea>
+          <p class="mt-1 text-xs text-ink-500 dark:text-ink-400">Maximal 2000 Zeichen. Leer lässt den Standardtext.</p>
+        </div>
+        <button type="submit" class="btn-primary">Speichern</button>
+      </form>
+    ) : (
+      <p class="text-sm text-ink-600 dark:text-ink-300">
+        Nur ein Admin kann den Wartungsmodus ein- oder ausschalten.
+        Aktuell: {maintenance.enabled ? "aktiv" : "aus"}.
+      </p>
+    )}
+  </section>
   <section id="steuernummer" class="rounded-3xl border border-ink-200 bg-white p-8 space-y-4 dark:border-white/10 dark:bg-ink-900">
     <h2 class="font-display text-2xl font-bold text-ink-900 dark:text-ink-50">Rechnung</h2>
     <p class="text-sm text-ink-600 dark:text-ink-300">

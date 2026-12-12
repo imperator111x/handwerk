@@ -1,0 +1,44 @@
+---
+import { siteConfig } from "../config/site";
+import Logo from "./Logo.astro";
+
+interface Props {
+  message: string;
+}
+
+const { message } = Astro.props;
+const hostLabel = (() => {
+  try {
+    return new URL(siteConfig.url).host;
+  } catch {
+    return "zeus-service.de";
+  }
+})();
+---
+
+<section
+  class="relative grid min-h-screen place-items-center overflow-hidden bg-ink-50 px-4 py-12 dark:bg-ink-950"
+  aria-live="polite"
+>
+  <div
+    class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--color-brand-100),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top,_rgb(37_99_235_/_0.18),_transparent_55%)]"
+    aria-hidden="true"
+  ></div>
+
+  <div class="relative w-full max-w-md">
+    <div class="card shadow-soft">
+      <div class="flex flex-col items-center text-center">
+        <Logo height={56} class="mx-auto" />
+        <p class="mt-5 text-sm font-semibold uppercase tracking-widest text-brand-600 dark:text-brand-300">
+          Wartungsmodus
+        </p>
+        <h1 class="mt-3 font-display text-3xl font-bold text-ink-900 dark:text-ink-50">
+          {hostLabel} ist gerade nicht erreichbar
+        </h1>
+        <p class="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+          {message}
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
