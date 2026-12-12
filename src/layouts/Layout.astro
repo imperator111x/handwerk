@@ -46,7 +46,6 @@ const fullTitle = title
 
 const canonicalUrl = canonical ?? publicCanonical(Astro.url.pathname);
 const searchCrawler = isSearchCrawler(Astro.request);
-const humanAllowed = searchCrawler || (await humanPassValid(Astro.cookies.get("zs_human")?.value, cfEnv()));
 const ogImageUrl = new URL(ogImage, siteConfig.url).toString();
 
 const db = getDb(Astro);
@@ -58,6 +57,14 @@ if (showMaintenance) {
   Astro.response.headers.set("Retry-After", "3600");
   Astro.response.headers.set("Cache-Control", "no-store");
 }
+
+const isLoginPath =
+  Astro.url.pathname === "/login" || Astro.url.pathname.startsWith("/login/");
+// Im Wartungsmodus Bot-Gate am Login überspringen, damit Admins sicher rein kommen.
+const humanAllowed =
+  searchCrawler ||
+  (maintenance.enabled && isLoginPath) ||
+  (await humanPassValid(Astro.cookies.get("zs_human")?.value, cfEnv()));
 
 const effectiveNoindex = noindex || showMaintenance;
 const jsonLd = effectiveNoindex || showMaintenance ? null : businessJsonLd();
