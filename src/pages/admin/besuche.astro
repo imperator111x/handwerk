@@ -119,32 +119,34 @@ const cards = stats
           )}
         </section>
         <section class="rounded-3xl border border-ink-200 bg-white p-6 dark:border-white/10 dark:bg-ink-900 lg:col-span-2">
-          <h3 class="font-display text-xl font-bold text-ink-900 dark:text-ink-50">Bot-Gate A/B, 30 Tage</h3>
+          <h3 class="font-display text-xl font-bold text-ink-900 dark:text-ink-50">Bot-Gate, 30 Tage</h3>
           <p class="mt-1 text-xs text-ink-500 dark:text-ink-400">
-            Variante A länger, Variante B kürzere Schritte – Erfolgsquote und mittlere Dauer
+            Kurze Steps für alle – erfolgreiche Prüfungen und mittlere Dauer
           </p>
-          {stats.botGate.length === 0 ? (
-            <p class="mt-4 text-sm text-ink-600 dark:text-ink-300">Noch keine Messwerte.</p>
-          ) : (
-            <ul class="mt-4 divide-y divide-ink-200 dark:divide-white/10">
-              {stats.botGate.map((row) => {
-                const total = row.ok + row.fail;
-                const rate = total > 0 ? Math.round((row.ok / total) * 100) : 0;
-                return (
-                  <li class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                    <span class="text-ink-800 dark:text-ink-100">
-                      Variante {row.variant}
-                      <span class="block text-ink-500 dark:text-ink-400">
-                        {row.ok} ok · {row.fail} Abbruch · {rate}&nbsp;% Erfolg
-                        {row.avgMs != null ? ` · Ø ${row.avgMs} ms` : ""}
-                      </span>
-                    </span>
-                    <span class="font-semibold text-ink-900 dark:text-ink-50">{total}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {(() => {
+            const ok = stats.botGate.reduce((sum, row) => sum + row.ok, 0);
+            const fail = stats.botGate.reduce((sum, row) => sum + row.fail, 0);
+            const total = ok + fail;
+            const timed = stats.botGate.filter((row) => row.avgMs != null && row.ok > 0);
+            const avgMs =
+              timed.length === 0
+                ? null
+                : Math.round(
+                    timed.reduce((sum, row) => sum + (row.avgMs as number) * row.ok, 0) /
+                      timed.reduce((sum, row) => sum + row.ok, 0),
+                  );
+            if (total === 0) {
+              return <p class="mt-4 text-sm text-ink-600 dark:text-ink-300">Noch keine Messwerte.</p>;
+            }
+            const rate = Math.round((ok / total) * 100);
+            return (
+              <p class="mt-4 text-sm text-ink-800 dark:text-ink-100">
+                {ok} ok · {fail} Abbruch · {rate}&nbsp;% Erfolg
+                {avgMs != null ? ` · Ø ${avgMs} ms` : ""}
+                <span class="ml-2 font-semibold text-ink-900 dark:text-ink-50">({total})</span>
+              </p>
+            );
+          })()}
         </section>
         <section class="rounded-3xl border border-ink-200 bg-white p-6 dark:border-white/10 dark:bg-ink-900 lg:col-span-2">
           <h3 class="font-display text-xl font-bold text-ink-900 dark:text-ink-50">Letzte Besuche</h3>

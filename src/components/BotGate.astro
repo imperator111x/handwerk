@@ -273,24 +273,18 @@ const steps = [
     if (!title || !text) return;
     const sitekey = box?.getAttribute("data-sitekey");
     const host = location.host || "zeus-service.de";
-    const pickVariant = () => {
-      try {
-        const stored = localStorage.getItem("zs-bot-gate-variant");
-        if (stored === "A" || stored === "B") return stored;
-        const next = Math.random() < 0.5 ? "A" : "B";
-        localStorage.setItem("zs-bot-gate-variant", next);
-        return next;
-      } catch {
-        return Math.random() < 0.5 ? "A" : "B";
-      }
-    };
-    const variant = pickVariant();
-    // A = bisherige längere Steps, B = kürzer (weniger Abbruch-Risiko)
-    const STEP1_MS = variant === "B" ? 1400 : 2800;
-    const STEP2_MS = variant === "B" ? 1400 : 2800;
-    const STEP3_MS = variant === "B" ? 1200 : 2200;
+    // Fest: frühere A/B-Variante B (kürzere Steps)
+    const variant = "B";
+    const STEP1_MS = 1400;
+    const STEP2_MS = 1400;
+    const STEP3_MS = 1200;
     const FADE_MS = 450;
-    const FAIL_MS = variant === "B" ? 18000 : 25000;
+    const FAIL_MS = 18000;
+    try {
+      localStorage.setItem("zs-bot-gate-variant", "B");
+    } catch {
+      /* ignore */
+    }
     let widgetId;
     let failures = 0;
     let settled = false;
