@@ -1,5 +1,6 @@
 export const HUMAN_COOKIE = "zs_human";
-export const HUMAN_MAX_AGE = 60 * 60 * 12;
+/** Wiederkehrer: Bot-Gate für 7 Tage überspringen. */
+export const HUMAN_MAX_AGE = 60 * 60 * 24 * 7;
 
 function passSecret(env: Env | undefined): string | undefined {
   return env?.TURNSTILE_PAGE_SECRET || env?.SESSION_SECRET;

@@ -2,6 +2,8 @@ import { handle } from "@astrojs/cloudflare/handler";
 import { deleteExpiredFreeSlots } from "./lib/appointments";
 import PostalMime from "postal-mime";
 import { blockedKinds, normalizeBlockEmail } from "./lib/blocks";
+import { sendMorningDigestIfDue } from "./lib/admin-digest";
+import { purgeExpiredSpamQuarantine } from "./lib/db";
 import { ingestInboundEmail, type IngestResult } from "./lib/inbound-mail";
 import { scanStoredFiles, storeInboundFiles, type RawAttachment } from "./lib/mail-files";
 import { isExternalMailboxAddress } from "./lib/mailbox";
@@ -20,6 +22,35 @@ interface InboundMessage {
 }
 
 const MAX_INBOUND_BYTES = 20_000_000;
+
+/** Astro kann request.cf verlieren; Geo/ASN als eigene Header durchreichen (Client-Werte verwerfen). */
+function requestWithVisitGeo(request: Request): Request {
+  const cf = (
+    request as Request & {
+      cf?: { city?: string; region?: string; country?: string; asn?: number; asOrganization?: string };
+    }
+  ).cf;
+  if (!cf) return request;
+  const headers = new Headers(request.headers);
+  headers.delete("x-zeus-city");
+  headers.delete("x-zeus-region");
+  headers.delete("x-zeus-country");
+  headers.delete("x-zeus-asn");
+  headers.delete("x-zeus-asorg");
+  const city = (cf.city ?? "").trim().slice(0, 80);
+  const region = (cf.region ?? "").trim().slice(0, 80);
+  const country = (cf.country ?? "").trim().toUpperCase().slice(0, 2);
+  const asOrg = (cf.asOrganization ?? "").trim().slice(0, 120);
+  const asn = Number(cf.asn);
+  if (city) headers.set("x-zeus-city", city);
+  if (region) headers.set("x-zeus-region", region);
+  if (/^[A-Z]{2}$/.test(country) && country !== "XX" && country !== "T1") {
+    headers.set("x-zeus-country", country);
+  }
+  if (Number.isFinite(asn) && asn > 0) headers.set("x-zeus-asn", String(Math.trunc(asn)));
+  if (asOrg) headers.set("x-zeus-asorg", asOrg);
+  return new Request(request, { headers });
+}
 
 function mailboxAddress(address: { address?: string; group?: Array<{ address?: string }> }): string[] {
   if (address.address) return [address.address];
@@ -50,7 +81,10 @@ export default {
       headers.set("cache-control", "no-cache");
       return new Response(asset.body, { status: asset.status, headers });
     }
-    const response = await handle(request, env, ctx);
+    // Nur für die Besuch-API: Stadt/Bundesland aus request.cf als Header,
+    // falls Astro das cf-Objekt am Request nicht durchreicht.
+    const inbound = url.pathname === "/api/besuch" ? requestWithVisitGeo(request) : request;
+    const response = await handle(inbound, env, ctx);
     return response ?? new Response(null, { status: 500 });
   },
   async email(message: InboundMessage, env: Env, ctx: ExecutionContext) {
@@ -61,6 +95,22 @@ export default {
       ctx.waitUntil(
         deleteExpiredFreeSlots(env.DB).catch((err) => {
           console.error("expired_slots_delete_failed", err);
+        }),
+      );
+      ctx.waitUntil(
+        purgeExpiredSpamQuarantine(env.DB, 14)
+          .then((result) => {
+            if (result.spamDeleted > 0 || result.dedupDeleted > 0) {
+              console.log("spam_quarantine_purged", result);
+            }
+          })
+          .catch((err) => {
+            console.error("spam_quarantine_purge_failed", err);
+          }),
+      );
+      ctx.waitUntil(
+        sendMorningDigestIfDue(env).catch((err) => {
+          console.error("admin_digest_failed", err);
         }),
       );
     }
@@ -149,6 +199,10 @@ async function receiveEmail(message: InboundMessage, env: Env, ctx: ExecutionCon
 
   if (result.action === "reject") {
     message.setReject(result.reason);
+    return;
+  }
+  if (result.action === "spam" || result.action === "ignore") {
+    console.log("inbound_email", result.action, "requestId" in result ? result.requestId : result.reason);
     return;
   }
   const detail =

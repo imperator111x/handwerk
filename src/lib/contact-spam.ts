@@ -35,9 +35,57 @@ const HARD_PATTERNS: ReadonlyArray<{ id: string; re: RegExp }> = [
     re: /\bamazon\s+prime\b|\bprime\s*video\b|\bprime[\s-]?vorteile\b|\bprime[\s-]?mitglied(?:schaft)?\b/i,
   },
   { id: "netflix-phishing", re: /\bnetflix\b[\s\S]{0,80}\b(?:abo|mitglied|kündig|zahlung|konto|verifiz)/i },
-  { id: "paypal-phishing", re: /\bpaypal\b[\s\S]{0,80}\b(?:verifiz|bestätig|gesperrt|konto|zahlung|sicherheit)/i },
+  // inkl. Lookalike „paypai/РауРаІ“ nach Homoglyph-Fold
+  { id: "paypal-phishing", re: /\bpaypa[il]\b[\s\S]{0,80}\b(?:verifiz|bestätig|gesperrt|konto|zahlung|sicherheit)/i },
   { id: "apple-id-phishing", re: /\bapple[\s-]?id\b[\s\S]{0,80}\b(?:gesperrt|verifiz|sicherheit|konto)/i },
   { id: "dhl-paket-phishing", re: /\b(?:dhl|hermes|dpd|ups)\b[\s\S]{0,60}\b(?:zoll|nachgebühr|paket.*nicht|zustell)/i },
+  { id: "hermes-sendung", re: /\bhermes\s*sendungsinformation\b|\bsendungsinformation\b[\s\S]{0,40}\bhermes\b/i },
+  {
+    id: "fahrzeug-spam",
+    re: /\baktueller\s+fahrzeugbestand\b|\battraktiven?\s+angebote?\s+f[uü]r\s+gebraucht|\baktueller\s+bestand\b[\s\S]{0,80}\bfahrzeug/i,
+  },
+  { id: "ikea-phishing", re: /\bl\s*kea\b|\bikea\b[\s\S]{0,60}\b(?:ndl|kundenr[uü]ck|öffne(?:n)?\s+sie\s+diesen\s+link)/i },
+  { id: "adac-phishing", re: /\badac\b[\s\S]{0,40}\b(?:auto[\s-]?notfall|service\s*set|exklusiv)/i },
+  {
+    id: "newsletter-gastro",
+    re: /\bfreunde\s+des\s+guten\s+geschmacks\b|\bchristmas\s+day\b[\s\S]{0,80}\b(?:steht\s+vor\s+der\s+t[uü]r|men[uü]|buffet)\b/i,
+  },
+  {
+    id: "mass-mail-mitteilen",
+    re: /\bwir\s+freuen\s+uns,?\s+ihnen\s+mitteilen\s+zu\s+k[oö]nnen\b/i,
+  },
+  {
+    id: "mailbox-inactive",
+    re: /\b(?:e-?mail[\s-]?konto|postfach)\b[\s\S]{0,100}\b(?:länger\s+inaktiv|inaktiv|kurze\s+anmeldung\s+genügt)\b/i,
+  },
+  {
+    id: "sicherheitscenter-bank",
+    re: /\bsicherheitscenter\b[\s\S]{0,100}\b(?:kontopr[uü]fung|identit[aä]t|sicherheitsupdate)\b|\bsicherheitsupdate\s+noch\s+nicht\s+abgeschlossen\b/i,
+  },
+  {
+    id: "weihnachts-gastro-bulk",
+    re: /\bweihnachts[\s-]?aktion\b[\s\S]{0,120}\b(?:gro[sß]k[uü]che|profi[\s-]?ger[aä]te|gastro)\b/i,
+  },
+  {
+    id: "targobank-easytan",
+    re: /\btargobank\b|\beasytan[\s-]?daten\b|\bbest[aä]tigen\s+sie\s+ihre\s+easytan\b/i,
+  },
+  {
+    id: "doctolib-phishing",
+    re: /\bdoctolib\b[\s\S]{0,80}\b(?:erste[\s-]?hilfe|vorteile|reserviert)\b/i,
+  },
+  {
+    id: "un-compensation",
+    re: /\bunated\s+nations\b|\bunited\s+nations\b[\s\S]{0,80}\bentsch[aä]digung|\bentsch[aä]digungskommission\b|\buncc\b/i,
+  },
+  {
+    id: "autoankauf-bulk",
+    re: /\b(?:auto(?:export|ankauf)|fahrzeugankauf)\b|\bkaufen\s+kurzfristig\b[\s\S]{0,80}\b(?:pkw|transporter|lkw)\b|\bpkw,?\s*transporter\s+und\s+lkw\b/i,
+  },
+  {
+    id: "ionos-mailbox",
+    re: /\bionos\b[\s\S]{0,120}\b(?:empfang\s+eingeschr[aä]nkt|postfach\s+ist\s+offen|nicht\s+verwendet)\b|\bempfang\s+eingeschr[aä]nkt\b[\s\S]{0,80}\bionos\b/i,
+  },
   {
     id: "banking-phishing",
     re: /\bonline[\s-]?banking\b[\s\S]{0,120}\b(?:aktualis|reaktiv|verifiz|freischalt|sicherheits(?:update|prüfung)|anti[\s-]?phishing)/i,
@@ -93,11 +141,42 @@ const SOFT_THRESHOLD = 3;
 
 /** Absenderdomains, die als „Kunde“ praktisch nie legitim sind. */
 const SUSPICIOUS_EMAIL_DOMAINS: ReadonlyArray<{ id: string; re: RegExp }> = [
-  { id: "amazonses", re: /@amazonses\.com$/i },
+  // inkl. Regional-Hosts wie eu-west-1.amazonses.com / us-west-2.amazonses.com
+  { id: "amazonses", re: /@(?:[\w-]+\.)*amazonses\.com$/i },
   { id: "mailgun", re: /@(?:mailgun\.(?:org|com)|mg\.)/i },
   { id: "sendgrid", re: /@sendgrid\.(?:net|com)$/i },
-  { id: "noreply-bulk", re: /^(?:no-?reply|noreply|mailer-daemon|bounce)@/i },
+  { id: "google-bounces", re: /@[\w.-]*bounces\.google\.com$/i },
+  { id: "brevo-sib", re: /@(?:[\w.-]+\.)*(?:sender-sib|sendinblue)\.com$/i },
+  { id: "web-hosting-shared", re: /@[\w.-]*web-hosting\.com$/i },
+  { id: "newsletter-bounce-mail", re: /@bounce\.mail\./i },
+  { id: "mehrwertnews", re: /@(?:[\w.-]+\.)*mehrwertnews\.de$/i },
+  // bekannte Phishing-/Bulk-Hosts aus Live-Spam
+  {
+    id: "known-bad-host",
+    re: /@(?:[\w.-]+\.)*(?:999fck|themumbaimansion|yiyunkongsoft|vdartacademy|365wallst)\.com$/i,
+  },
+  // bounce-/bounces-…@…, ESP-Prefix msprvs1=… und klassische No-Reply-Absender
+  {
+    id: "noreply-bulk",
+    re: /^(?:no-?reply|noreply|mailer-daemon|bounces?([-+=].*)?|msprvs\d*=.*)@/i,
+  },
+  // Anfragen von der eigenen Domain sind praktisch immer Spoofing/Phishing
+  { id: "own-domain-sender", re: /@(?:[\w.-]+\.)*zeus-service\.de$/i },
 ];
+
+/** Nur diese TLDs dürfen durch (Hausmeister-Zielmarkt DE + gängige .com). */
+const ALLOWED_EMAIL_TLDS = new Set(["de", "com"]);
+
+function emailTld(domain: string): string {
+  const parts = domain.toLowerCase().split(".").filter(Boolean);
+  return parts.at(-1) ?? "";
+}
+
+function isAllowedEmailTld(email: string): boolean {
+  const domain = emailDomain(email);
+  if (!domain) return false;
+  return ALLOWED_EMAIL_TLDS.has(emailTld(domain));
+}
 
 /** Markenname im Absender-/Anzeigenamen, aber Domain passt nicht zur Marke. */
 const BRAND_IMPERSONATION: ReadonlyArray<{
@@ -117,7 +196,7 @@ const BRAND_IMPERSONATION: ReadonlyArray<{
   },
   {
     id: "brand-paypal",
-    nameRe: /\bpaypal\b/i,
+    nameRe: /\bpaypa[il]\b/i,
     allowedDomains: /(?:^|\.)paypal\./i,
   },
   {
@@ -165,10 +244,85 @@ const BRAND_IMPERSONATION: ReadonlyArray<{
     nameRe: /\belster\b|\bfinanzamt\b|\bbundesfinanz/i,
     allowedDomains: /(?:^|\.)(?:elster|bundesfinanzministerium|finanzamt)\./i,
   },
+  {
+    id: "brand-hermes",
+    nameRe: /\bhermes\b/i,
+    allowedDomains: /(?:^|\.)(?:myhermes|hermes)\./i,
+  },
+  {
+    id: "brand-ikea",
+    nameRe: /\bikea\b|\bl\s*kea\b/i,
+    allowedDomains: /(?:^|\.)ikea\./i,
+  },
+  {
+    id: "brand-adac",
+    nameRe: /\badac\b/i,
+    allowedDomains: /(?:^|\.)adac\./i,
+  },
+  {
+    id: "brand-ing",
+    nameRe: /\bing[\s-]?di(?:ba)?\b|\bing\b/i,
+    allowedDomains: /(?:^|\.)ing\./i,
+  },
+  {
+    id: "brand-edeka",
+    nameRe: /\bedeka\b/i,
+    allowedDomains: /(?:^|\.)edeka\./i,
+  },
+  {
+    id: "brand-hanseatic",
+    nameRe: /\bhanseatic\b/i,
+    allowedDomains: /(?:^|\.)hanseaticbank\./i,
+  },
+  {
+    id: "brand-targobank",
+    nameRe: /\btargobank\b/i,
+    allowedDomains: /(?:^|\.)targobank\./i,
+  },
+  {
+    id: "brand-doctolib",
+    nameRe: /\bdoctolib\b/i,
+    allowedDomains: /(?:^|\.)doctolib\./i,
+  },
+  {
+    id: "brand-mitsubishi",
+    nameRe: /\bmitsubishi\b/i,
+    allowedDomains: /(?:^|\.)mitsubishi\./i,
+  },
+  {
+    id: "brand-zeus-service",
+    nameRe: /\bzeus[\s-]?service(?:\.de)?\b/i,
+    allowedDomains: /(?:^|\.)zeus-service\.de$/i,
+  },
 ];
 
+/** Häufige kyrillische Lookalikes → Latin, damit Marken-Checks greifen (z. B. „РауРаІ“). */
+const HOMOGLYPHS: Readonly<Record<string, string>> = {
+  а: "a",
+  е: "e",
+  о: "o",
+  р: "p",
+  с: "c",
+  у: "y",
+  х: "x",
+  і: "i",
+  ѕ: "s",
+  А: "a",
+  Е: "e",
+  О: "o",
+  Р: "p",
+  С: "c",
+  У: "y",
+  Х: "x",
+  І: "i",
+};
+
+function foldHomoglyphs(text: string): string {
+  return text.replace(/[аеорсухіѕАЕОРСУХІ]/gu, (ch) => HOMOGLYPHS[ch] ?? ch);
+}
+
 function normalize(text: string): string {
-  return text
+  return foldHomoglyphs(text)
     .normalize("NFKC")
     .replace(/\u00a0/g, " ")
     .replace(/[^\S\n]+/g, " ")
@@ -220,14 +374,18 @@ export function contactSpamReason(
   ]);
   if (!text && !email) return null;
 
-  for (const pattern of HARD_PATTERNS) {
-    if (pattern.re.test(text)) return pattern.id;
+  if (email && !isAllowedEmailTld(email)) {
+    return "tld-not-allowed";
   }
 
   if (email) {
     for (const pattern of SUSPICIOUS_EMAIL_DOMAINS) {
       if (pattern.re.test(email)) return pattern.id;
     }
+  }
+
+  for (const pattern of HARD_PATTERNS) {
+    if (pattern.re.test(text)) return pattern.id;
   }
 
   if (name && email) {
