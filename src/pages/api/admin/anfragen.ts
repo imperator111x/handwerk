@@ -56,6 +56,7 @@ async function learnAndBlock(db: D1Database, id: number): Promise<void> {
     email: request.email,
     note: `Spam Anfrage #${id}`,
   });
+  await deleteOrphanCustomersByEmails(db, [request.email]);
 }
 
 async function deleteSpamWithOrphans(db: D1Database, ids: number[]): Promise<void> {
