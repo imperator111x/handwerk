@@ -7,6 +7,7 @@
  * Postfach nach dem Wechsel von Lima-City nicht ins Leere läuft.
  */
 
+import { blockedKinds } from "./blocks";
 import { contactSpamReasonAsync } from "./contact-spam";
 import { ensureCustomer } from "./customers";
 import {
@@ -147,7 +148,7 @@ export async function ingestInboundEmail(
     return { action: "reject", reason: "Diese Adresse ist keiner Anfrage zugeordnet." };
   }
   try {
-    if (!request.customer_id) {
+    if (!request.customer_id && request.status !== "spam") {
       const customerId = await ensureCustomer(db, {
         name: request.name,
         email: request.email,
@@ -242,15 +243,25 @@ async function storeMailboxMail(
 
   const peerName = cleanName(email.fromName);
   const subject = clip(decodeHtmlEntities(email.subject?.trim() || "Nachricht"), 200);
+  const bodyText =
+    clip(extractCustomerText(email.text ?? "", email.html ?? "")) || "(Keine Textnachricht)";
   let customerId: number | null = linked?.customer_id ?? null;
   if (!customerId) {
-    try {
-      customerId = await ensureCustomer(db, {
-        name: peerName || from.split("@")[0] || "Kunde",
-        email: from,
-      });
-    } catch (err) {
-      console.error("customer_ensure_failed", err);
+    const spam = await mailboxSenderIsSpam(db, {
+      name: peerName || from.split("@")[0] || "Kunde",
+      email: from,
+      subject,
+      message: bodyText,
+    });
+    if (!spam) {
+      try {
+        customerId = await ensureCustomer(db, {
+          name: peerName || from.split("@")[0] || "Kunde",
+          email: from,
+        });
+      } catch (err) {
+        console.error("customer_ensure_failed", err);
+      }
     }
   }
   const threadId = linked
@@ -281,7 +292,7 @@ async function storeMailboxMail(
       from_email: from,
       to_email: ownAddress,
       subject,
-      body: clip(extractCustomerText(email.text ?? "", email.html ?? "")) || "(Keine Textnachricht)",
+      body: bodyText,
       message_id: messageId,
       email_status: "received",
       author_name: peerName || from.split("@")[0] || "Absender",
@@ -291,6 +302,20 @@ async function storeMailboxMail(
     console.error("mailbox_persist_failed", err);
     return { action: "reject", reason: "Nachricht konnte gerade nicht gespeichert werden." };
   }
+}
+
+async function mailboxSenderIsSpam(
+  db: D1Database,
+  input: { name: string; email: string; subject: string; message: string },
+): Promise<boolean> {
+  try {
+    if ((await blockedKinds(db, { email: input.email })).email) return true;
+    if (await contactSpamReasonAsync(input)) return true;
+    if (await matchLearnedSpam(db, input)) return true;
+  } catch (err) {
+    console.error("mailbox_spam_check_failed", err);
+  }
+  return false;
 }
 
 function isAutomated(from: string, autoSubmitted: string | null, subject: string): boolean {

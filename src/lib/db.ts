@@ -329,16 +329,22 @@ export async function deleteOrphanCustomersByEmails(
     const refs = await db
       .prepare(
         `SELECT
-           (SELECT COUNT(*) FROM contact_requests WHERE customer_id = ?) +
+           (SELECT COUNT(*) FROM contact_requests WHERE customer_id = ? AND status != 'spam') +
            (SELECT COUNT(*) FROM quotes WHERE customer_id = ?) +
            (SELECT COUNT(*) FROM invoices WHERE customer_id = ?) +
            (SELECT COUNT(*) FROM recurring_services WHERE customer_id = ?) +
-           (SELECT COUNT(*) FROM mail_threads WHERE customer_id = ?) +
-           (SELECT COUNT(*) FROM portal_accounts WHERE customer_id = ?) AS cnt`,
+           (SELECT COUNT(*) FROM timesheets WHERE customer_id = ?) +
+           (SELECT COUNT(*) FROM portal_accounts WHERE customer_id = ?) +
+           (SELECT COUNT(*) FROM portal_invites WHERE customer_id = ?) AS cnt`,
       )
-      .bind(row.id, row.id, row.id, row.id, row.id, row.id)
+      .bind(row.id, row.id, row.id, row.id, row.id, row.id, row.id)
       .first<{ cnt: number }>();
     if (Number(refs?.cnt ?? 0) > 0) continue;
+    await db.prepare(`UPDATE mail_threads SET customer_id = NULL WHERE customer_id = ?`).bind(row.id).run();
+    await db
+      .prepare(`UPDATE contact_requests SET customer_id = NULL WHERE customer_id = ?`)
+      .bind(row.id)
+      .run();
     await db.prepare(`DELETE FROM customers WHERE id = ?`).bind(row.id).run();
     removed += 1;
   }
@@ -615,6 +621,7 @@ export async function findLatestRequestIdBySender(
     .prepare(
       `SELECT id FROM contact_requests
        WHERE lower(email) = ?
+         AND status != 'spam'
        ORDER BY created_at DESC, id DESC
        LIMIT 1`,
     )
